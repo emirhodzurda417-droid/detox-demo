@@ -133,7 +133,8 @@ jobs:
       - name: Install Apple Simulator Utilities
         run: |
           brew tap wix/brew
-          brew install applesimutils
+          brew trust --formula wix/brew/applesimutils
+          brew install wix/brew/applesimutils
 
       - name: Build iOS application
         run: corepack yarn@1.22.22 run detox:build:ios
