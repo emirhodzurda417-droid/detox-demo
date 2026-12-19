@@ -2,7 +2,7 @@ name: Mobile Automation Tests
 
 on:
   workflow_dispatch:
-inputs:
+    inputs:
       platform:
         description: 'Select mobile platform'
         required: true
@@ -12,6 +12,7 @@ inputs:
           - android
           - ios
           - both
+
 permissions:
   contents: read
 
@@ -90,7 +91,6 @@ jobs:
             artifacts/
             metro.log
           retention-days: 7
-
 
   ios:
     name: iOS - iPhone 16 Pro
