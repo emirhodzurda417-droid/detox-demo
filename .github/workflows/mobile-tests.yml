@@ -2,13 +2,23 @@ name: Mobile Automation Tests
 
 on:
   workflow_dispatch:
-
+inputs:
+      platform:
+        description: 'Select mobile platform'
+        required: true
+        type: choice
+        default: 'android'
+        options:
+          - android
+          - ios
+          - both
 permissions:
   contents: read
 
 jobs:
   android:
     name: Android - Pixel 5
+    if: ${{ inputs.platform == 'android' || inputs.platform == 'both' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -80,4 +90,76 @@ jobs:
             artifacts/
             metro.log
           retention-days: 7
-          
+
+
+  ios:
+    name: iOS - iPhone 16 Pro
+    if: ${{ inputs.platform == 'ios' || inputs.platform == 'both' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    env:
+      DETOX_DEVICE_TYPE: 'iPhone 16 Pro'
+      DETOX_DEVICE_OS: 'iOS 18.5'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          xcodebuild -version
+          xcrun simctl list devices available
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: corepack yarn@1.22.22 install --frozen-lockfile
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: bundle exec pod install
+
+      - name: Install Apple Simulator Utilities
+        run: |
+          brew tap wix/brew
+          brew install applesimutils
+
+      - name: Build iOS application
+        run: corepack yarn@1.22.22 run detox:build:ios
+
+      - name: Run Detox smoke tests
+        run: |
+          corepack yarn@1.22.22 run start --host 127.0.0.1 > metro.log 2>&1 &
+          METRO_PID=$!
+          trap 'kill "$METRO_PID" 2>/dev/null || true' EXIT
+
+          for i in {1..60}; do
+            curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running' && break
+            sleep 2
+          done
+
+          curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running'
+
+          corepack yarn@1.22.22 run detox:test:ios --testNamePattern="@smoke" --headless --cleanup --record-videos none
+
+      - name: Upload test report and artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-iphone16pro-smoke
+          path: |
+            detox-report.html
+            artifacts/
+            metro.log
+          retention-days: 7
