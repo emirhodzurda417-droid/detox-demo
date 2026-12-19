@@ -1,0 +1,83 @@
+name: Mobile Automation Tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android - Pixel 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
+        run: corepack yarn@1.22.22 install --frozen-lockfile
+
+      - name: Fix Gradle compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("node_modules/@react-native/gradle-plugin/settings.gradle.kts")
+          text = p.read_text()
+          p.write_text(text.replace(
+              'id("org.gradle.toolchains.foojay-resolver-convention").version("0.5.0")',
+              'id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0")'
+          ))
+          PY
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build Android application
+        run: |
+          chmod +x android/gradlew
+          corepack yarn@1.22.22 run detox:build:android
+
+      - name: Run Detox smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          avd-name: Pixel_5_API_33
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot-save -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            nohup corepack yarn@1.22.22 run start --host 127.0.0.1 > metro.log 2>&1 &
+            for i in {1..60}; do curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running' && break; sleep 2; done
+            curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running'
+            adb reverse tcp:8081 tcp:8081
+            corepack yarn@1.22.22 run detox test --configuration android.pixel5.debug --testNamePattern="@smoke" --headless --record-videos none
+
+      - name: Upload test report and artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-pixel5-smoke
+          path: |
+            detox-report.html
+            artifacts/
+            metro.log
+          retention-days: 7
+          
