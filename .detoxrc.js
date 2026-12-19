@@ -42,7 +42,7 @@ module.exports = {
     }
   },
   
-  devices: {
+    devices: {
     simulator: {
       type: 'ios.simulator',
       device: {
@@ -53,11 +53,17 @@ module.exports = {
     emulator: {
       type: 'android.emulator',
       device: {
+        avdName: 'Medium_Phone_API_37.0'
+      }
+    },
+    emulatorPixel5: {
+      type: 'android.emulator',
+      device: {
         avdName: 'Pixel_5_API_33'
       }
     }
   },
-  
+
   configurations: {
     'ios.sim.debug': {
       device: 'simulator',
@@ -65,6 +71,10 @@ module.exports = {
     },
     'android.emu.debug': {
       device: 'emulator',
+      app: 'android.debug'
+    },
+    'android.pixel5.debug': {
+      device: 'emulatorPixel5',
       app: 'android.debug'
     }
   }

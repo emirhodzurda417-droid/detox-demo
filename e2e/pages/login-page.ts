@@ -56,8 +56,10 @@ class LoginPage extends BasePage {
   async verifyErrorMessage() {
     this.log(' * Verifying Error Message:');
     this.log(` * Expected Text: ${LoginPage.errorText}`);
+
+    await this.expectElementToBeVisible(this.errorBanner);
     await this.verifyElementHasText(this.errorTextElement, LoginPage.errorText);
-  }
+}
 
   async verifyLogoutSuccessMessage() {
     this.log('\nLoginPage: Verifying Logout Success Message:');

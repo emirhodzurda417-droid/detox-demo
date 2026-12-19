@@ -82,3 +82,6 @@ ios/Pods/
 # Temporary files created by Metro
 .metro-health-check*
 package-lock.json
+
+# Generated Detox HTML report
+/detox-report.html

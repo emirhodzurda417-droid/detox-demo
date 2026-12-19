@@ -35,6 +35,16 @@ describe('Login Flow: ', () => {
     await loginPage.verifyErrorMessage();
   });
 
+  it('Login with valid username and invalid password is rejected', async () => {
+    await loginPage.loginAs(
+        credentials.validUser.userName,
+        credentials.invalidUser.password
+    );
+
+    await loginPage.waitToLoad();
+    await loginPage.verifyErrorMessage();
+});
+
   it('Successful login to Secure Area displays success message - @smoke', async () => {
     await loginPage.loginAs(credentials.validUser.userName, credentials.validUser.password);
     await secureAreaPage.waitToLoad();

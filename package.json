@@ -47,6 +47,7 @@
     "expect": "^29.0.0",
     "jest": "^30.0.4",
     "jest-allure2-reporter": "^2.3.0",
+    "jest-html-reporter": "4.3.0",
     "prettier": "3.8.1",
     "react-test-renderer": "19.2.3",
     "sharp": "^0.34.5",

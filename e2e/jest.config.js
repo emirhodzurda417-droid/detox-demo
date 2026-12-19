@@ -15,8 +15,18 @@ const isWindows = process.platform === 'win32';
 // This is disabled for Android due to videokitten/scrcpy recording issues
 const useAllure = process.env.DETOX_ENABLE_ALLURE === 'true';
 
-const reporters = ['detox/runners/jest/reporter'];
-
+const reporters = [
+  'detox/runners/jest/reporter',
+  [
+    'jest-html-reporter',
+    {
+      pageTitle: 'Detox E2E Test Report',
+      outputPath: path.resolve(__dirname, '..', 'detox-report.html'),
+      includeFailureMsg: true,
+      includeStackTrace: true,
+    },
+  ],
+];
 // Only add Allure reporter on non-Windows platforms when enabled due to ESM issues
 if (!isWindows && useAllure) {
   reporters.push([

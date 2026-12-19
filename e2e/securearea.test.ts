@@ -20,22 +20,17 @@ describe('Secure Area Flow: ', () => {
     BasePage.clearTestLogs();
     
     // Login to access secure area
-    await loginPage.waitToLoad();
     await loginPage.loginAs(credentials.validUser.userName, credentials.validUser.password);
     await secureAreaPage.waitToLoad();
   });
 
   afterEach(async () => {
-    await device.reloadReactNative();
     BasePage.collectTestResult();
   });
 
-  it('Verify all Secure Area elements', async () => {
-    await secureAreaPage.verifyHeading();
-    await secureAreaPage.verifyBodyText();
-    await secureAreaPage.verifySuccessBanner();
-    await secureAreaPage.verifyLogoutButtonVisible();
-  });
+ it('Verify all Secure Area elements', async () => {
+  await secureAreaPage.verifyElements();
+});
 
   it('Logging out from Secure Area returns to Login Page displaying Success Message', async () => {
     await secureAreaPage.verifyHeading();
