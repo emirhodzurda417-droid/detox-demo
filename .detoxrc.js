@@ -25,7 +25,9 @@ module.exports = {
 
   testRunner: {
     args: {
-      '$0': 'jest',
+      '$0': process.env.TEST_SCOPE === 'single'
+        ? 'node scripts/detox-jest-runner.cjs'
+        : 'jest',
       config: 'e2e/jest.config.js'
     }
   },

@@ -196,7 +196,7 @@ jobs:
             for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8081/status 2>/dev/null | grep -q 'packager-status:running' && break; sleep 2; done
             curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running' || { cat metro.log; exit 1; }
             adb reverse tcp:8081 tcp:8081
-            node -e 'const {spawnSync}=require("node:child_process"); const args=["test","--configuration","android.ci.debug","--headless","--record-videos","none","--json","--outputFile=detox-results.json",...JSON.parse(process.env.TEST_ARGS)]; const r=spawnSync("./node_modules/.bin/detox",args,{stdio:"inherit"}); if(r.error) throw r.error; process.exit(r.status ?? 1);'
+            node -e 'const {spawnSync}=require("node:child_process"); const args=["test","--configuration","android.ci.debug","--headless","--record-videos","none","--json","--outputFile=detox-results.json",...JSON.parse(process.env.TEST_SCOPE === "single" ? "[]" : process.env.TEST_ARGS)]; const r=spawnSync("./node_modules/.bin/detox",args,{stdio:"inherit"}); if(r.error) throw r.error; process.exit(r.status ?? 1);'
 
       - name: Verify selected tests executed
         run: |
@@ -291,7 +291,7 @@ jobs:
 
           curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running'
 
-          node -e 'const {spawnSync}=require("node:child_process"); const args=["test","--configuration","ios.sim.debug","--headless","--cleanup","--record-videos","none","--json","--outputFile=detox-results.json",...JSON.parse(process.env.TEST_ARGS)]; const r=spawnSync("./node_modules/.bin/detox",args,{stdio:"inherit"}); if(r.error) throw r.error; process.exit(r.status ?? 1);'
+          node -e 'const {spawnSync}=require("node:child_process"); const args=["test","--configuration","ios.sim.debug","--headless","--cleanup","--record-videos","none","--json","--outputFile=detox-results.json",...JSON.parse(process.env.TEST_SCOPE === "single" ? "[]" : process.env.TEST_ARGS)]; const r=spawnSync("./node_modules/.bin/detox",args,{stdio:"inherit"}); if(r.error) throw r.error; process.exit(r.status ?? 1);'
 
       - name: Verify selected tests executed
         run: |
