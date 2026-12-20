@@ -45,6 +45,14 @@ describe('Login Flow: ', () => {
     await loginPage.verifyErrorMessage();
 });
 
+  it('Empty credentials are rejected and user stays on Login Page', async () => {
+    await loginPage.waitToLoad();
+    await loginPage.tapLoginButton();
+    await loginPage.verifyErrorMessage();
+    await loginPage.verifyStillOnLoginPage();
+    await secureAreaPage.verifyNotDisplayed();
+  });
+
   it('Successful login to Secure Area displays success message - @smoke', async () => {
     await loginPage.loginAs(credentials.validUser.userName, credentials.validUser.password);
     await secureAreaPage.waitToLoad();
