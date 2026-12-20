@@ -49,6 +49,11 @@ class SecureAreaPage extends BasePage {
     await this.expectElementToBeVisible(this.logoutButton);
   }
 
+  async verifyNotDisplayed() {
+    this.log(' * Verifying Secure Area is not displayed');
+    await this.expectElementNotToExist(this.heading);
+  }
+
   async tapLogoutButton() {
     this.log(` * Tapping Logout Button`);
     await element(this.logoutButton).tap();

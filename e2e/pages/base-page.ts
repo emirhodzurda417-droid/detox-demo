@@ -92,6 +92,10 @@ export default abstract class BasePage {
     await expect(element(locator)).toBeVisible();
   }
 
+  async expectElementNotToExist(locator: Detox.NativeMatcher) {
+    await expect(element(locator)).not.toExist();
+  }
+
  async verifyElementHasText(locator: Detox.NativeMatcher, expectedText: string) {
     await waitFor(element(locator)).toBeVisible().withTimeout(FIVE_SECONDS);
     await expect(element(locator)).toHaveText(expectedText);

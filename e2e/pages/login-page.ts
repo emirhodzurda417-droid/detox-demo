@@ -4,7 +4,7 @@ import { TEN_SECONDS } from '../constants';
 import messages from '../data/messages.json';
 
 class LoginPage extends BasePage {
-  private readonly heading = by.text('Login Page');
+  private readonly heading = by.id('login-heading');
   private readonly instructionText = by.id('login-instructions');
   private readonly usernameInput = by.id('username-input');
   private readonly passwordInput = by.id('password-input');
@@ -60,6 +60,13 @@ class LoginPage extends BasePage {
     await this.expectElementToBeVisible(this.errorBanner);
     await this.verifyElementHasText(this.errorTextElement, LoginPage.errorText);
 }
+
+  async verifyStillOnLoginPage() {
+    this.log(' * Verifying user is still on the Login Page');
+    await this.expectElementToBeVisible(this.heading);
+    await this.expectElementToBeVisible(this.loginButton);
+    await this.expectElementNotToExist(this.successBanner);
+  }
 
   async verifyLogoutSuccessMessage() {
     this.log('\nLoginPage: Verifying Logout Success Message:');
