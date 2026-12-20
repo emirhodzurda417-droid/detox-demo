@@ -1,3 +1,4 @@
+
 name: Mobile Automation Tests
 
 on:
@@ -13,31 +14,130 @@ on:
           - ios
           - both
 
+      device_coverage:
+        description: 'Select device coverage'
+        required: true
+        type: choice
+        default: 'primary'
+        options:
+          - primary
+          - all
+
+      test_scope:
+        description: 'Select test scope'
+        required: true
+        type: choice
+        default: 'smoke'
+        options:
+          - smoke
+          - regression
+          - all
+          - suite
+          - single
+
+      test_suite:
+        description: 'Select suite for suite or single scope'
+        required: false
+        type: choice
+        default: 'none'
+        options:
+          - none
+          - login.test.ts
+          - securearea.test.ts
+
+      test_name:
+        description: 'Exact test title for single scope'
+        required: false
+        type: string
+        default: ''
+
 permissions:
   contents: read
 
 jobs:
+  prepare:
+    name: Prepare test configuration
+    runs-on: ubuntu-24.04
+    outputs:
+      android_matrix: ${{ steps.config.outputs.android_matrix }}
+      ios_matrix: ${{ steps.config.outputs.ios_matrix }}
+      test_args: ${{ steps.config.outputs.test_args }}
+
+    steps:
+      - name: Select devices and tests
+        id: config
+        env:
+          COVERAGE: ${{ inputs.device_coverage }}
+          TEST_SCOPE: ${{ inputs.test_scope }}
+          TEST_SUITE: ${{ inputs.test_suite }}
+          TEST_NAME: ${{ inputs.test_name }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+
+          android = [
+              {"device": "Pixel 5", "api_level": 33,
+               "profile": "pixel_5", "avd_name": "Pixel_5_API_33"},
+              {"device": "Pixel 7 Pro", "api_level": 34,
+               "profile": "pixel_7_pro", "avd_name": "Pixel_7_Pro_API_34"}
+          ]
+
+          ios = [
+              {"device": "iPhone 16 Pro", "os": "iOS 18.5",
+               "artifact_name": "iphone16pro"},
+              {"device": "iPhone 16", "os": "iOS 18.5",
+               "artifact_name": "iphone16"}
+          ]
+
+          if os.environ["COVERAGE"] == "primary":
+              android = android[:1]
+              ios = ios[:1]
+
+          scope = os.environ["TEST_SCOPE"]
+          suite = os.environ["TEST_SUITE"]
+          args = []
+
+          if scope == "smoke":
+              args.append("--testNamePattern=@smoke")
+          elif scope in ("regression", "all"):
+              pass
+          elif scope in ("suite", "single"):
+              if suite not in ("login.test.ts", "securearea.test.ts"):
+                  raise SystemExit("Select a test suite.")
+              args.append("e2e/" + suite)
+              if scope == "single":
+                  name = os.environ["TEST_NAME"].strip()
+                  if not name:
+                      raise SystemExit("Enter the exact test title.")
+                  pattern = "".join("\\" + c if c in r"\.^$*+?{}[]|()" else c for c in name)
+                  args.append("--testNamePattern=(?:^| )" + pattern + "$")
+          else:
+              raise SystemExit("Invalid test scope.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("android_matrix=" + json.dumps({"include": android}), file=out)
+              print("ios_matrix=" + json.dumps({"include": ios}), file=out)
+              print("test_args=" + json.dumps(args), file=out)
+
+          print("Test scope:", scope)
+          print("Selected Detox arguments:", args)
+          PYTHON
+
   android:
     name: Android - ${{ matrix.device }}
+    needs: prepare
     if: ${{ inputs.platform == 'android' || inputs.platform == 'both' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - device: Pixel 5
-            api_level: 33
-            profile: pixel_5
-            avd_name: Pixel_5_API_33
-
-          - device: Pixel 7 Pro
-            api_level: 34
-            profile: pixel_7_pro
-            avd_name: Pixel_7_Pro_API_34
+      matrix: ${{ fromJSON(needs.prepare.outputs.android_matrix) }}
 
     env:
+      TEST_ARGS: ${{ needs.prepare.outputs.test_args }}
+      TEST_SCOPE: ${{ inputs.test_scope }}
       DETOX_AVD_NAME: ${{ matrix.avd_name }}
 
     steps:
@@ -81,7 +181,7 @@ jobs:
           chmod +x android/gradlew
           corepack yarn@1.22.22 run detox build --configuration android.ci.debug
 
-      - name: Run Detox smoke tests
+      - name: Run selected Detox tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api_level }}
@@ -96,38 +196,48 @@ jobs:
             for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8081/status 2>/dev/null | grep -q 'packager-status:running' && break; sleep 2; done
             curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running' || { cat metro.log; exit 1; }
             adb reverse tcp:8081 tcp:8081
-            corepack yarn@1.22.22 run detox test --configuration android.ci.debug --testNamePattern="@smoke" --headless --record-videos none
+            node -e 'const {spawnSync}=require("node:child_process"); const args=["test","--configuration","android.ci.debug","--headless","--record-videos","none","--json","--outputFile=detox-results.json",...JSON.parse(process.env.TEST_ARGS)]; const r=spawnSync("./node_modules/.bin/detox",args,{stdio:"inherit"}); if(r.error) throw r.error; process.exit(r.status ?? 1);'
+
+      - name: Verify selected tests executed
+        run: |
+          node <<'JS'
+          const results = require('./detox-results.json');
+          const executed = results.numPassedTests + results.numFailedTests;
+          console.log('Executed tests:', executed);
+          if (!Number.isInteger(executed) || executed < 1) {
+            throw new Error('No tests executed');
+          }
+          if (process.env.TEST_SCOPE === 'single' && executed !== 1) {
+            throw new Error('Expected exactly one executed test');
+          }
+          JS
 
       - name: Upload test report and artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-${{ matrix.avd_name }}-smoke
+          name: android-${{ matrix.avd_name }}-${{ inputs.test_scope }}
           path: |
             detox-report.html
+            detox-results.json
             artifacts/
             metro.log
           retention-days: 7
 
   ios:
     name: iOS - ${{ matrix.device }}
+    needs: prepare
     if: ${{ inputs.platform == 'ios' || inputs.platform == 'both' }}
     runs-on: macos-15
     timeout-minutes: 60
 
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - device: iPhone 16 Pro
-            os: 'iOS 18.5'
-            artifact_name: iphone16pro
-
-          - device: iPhone 16
-            os: 'iOS 18.5'
-            artifact_name: iphone16
+      matrix: ${{ fromJSON(needs.prepare.outputs.ios_matrix) }}
 
     env:
+      TEST_ARGS: ${{ needs.prepare.outputs.test_args }}
+      TEST_SCOPE: ${{ inputs.test_scope }}
       DETOX_DEVICE_TYPE: ${{ matrix.device }}
       DETOX_DEVICE_OS: ${{ matrix.os }}
 
@@ -168,7 +278,7 @@ jobs:
       - name: Build iOS application
         run: corepack yarn@1.22.22 run detox:build:ios
 
-      - name: Run Detox smoke tests
+      - name: Run selected Detox tests
         run: |
           corepack yarn@1.22.22 run start --host 127.0.0.1 > metro.log 2>&1 &
           METRO_PID=$!
@@ -181,15 +291,30 @@ jobs:
 
           curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running'
 
-          corepack yarn@1.22.22 run detox:test:ios --testNamePattern="@smoke" --headless --cleanup --record-videos none
+          node -e 'const {spawnSync}=require("node:child_process"); const args=["test","--configuration","ios.sim.debug","--headless","--cleanup","--record-videos","none","--json","--outputFile=detox-results.json",...JSON.parse(process.env.TEST_ARGS)]; const r=spawnSync("./node_modules/.bin/detox",args,{stdio:"inherit"}); if(r.error) throw r.error; process.exit(r.status ?? 1);'
+
+      - name: Verify selected tests executed
+        run: |
+          node <<'JS'
+          const results = require('./detox-results.json');
+          const executed = results.numPassedTests + results.numFailedTests;
+          console.log('Executed tests:', executed);
+          if (!Number.isInteger(executed) || executed < 1) {
+            throw new Error('No tests executed');
+          }
+          if (process.env.TEST_SCOPE === 'single' && executed !== 1) {
+            throw new Error('Expected exactly one executed test');
+          }
+          JS
 
       - name: Upload test report and artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-${{ matrix.artifact_name }}-smoke
+          name: ios-${{ matrix.artifact_name }}-${{ inputs.test_scope }}
           path: |
             detox-report.html
+            detox-results.json
             artifacts/
             metro.log
           retention-days: 7
