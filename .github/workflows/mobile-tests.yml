@@ -18,10 +18,27 @@ permissions:
 
 jobs:
   android:
-    name: Android - Pixel 5
+    name: Android - ${{ matrix.device }}
     if: ${{ inputs.platform == 'android' || inputs.platform == 'both' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: Pixel 5
+            api_level: 33
+            profile: pixel_5
+            avd_name: Pixel_5_API_33
+
+          - device: Pixel 8
+            api_level: 34
+            profile: pixel_8
+            avd_name: Pixel_8_API_34
+
+    env:
+      DETOX_AVD_NAME: ${{ matrix.avd_name }}
 
     steps:
       - name: Checkout repository
@@ -62,16 +79,16 @@ jobs:
       - name: Build Android application
         run: |
           chmod +x android/gradlew
-          corepack yarn@1.22.22 run detox:build:android
+          corepack yarn@1.22.22 run detox build --configuration android.ci.debug
 
       - name: Run Detox smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ matrix.api_level }}
           target: google_apis
           arch: x86_64
-          profile: pixel_5
-          avd-name: Pixel_5_API_33
+          profile: ${{ matrix.profile }}
+          avd-name: ${{ matrix.avd_name }}
           disable-animations: true
           emulator-options: -no-window -no-snapshot-save -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: |
@@ -79,13 +96,13 @@ jobs:
             for i in {1..60}; do curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running' && break; sleep 2; done
             curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running'
             adb reverse tcp:8081 tcp:8081
-            corepack yarn@1.22.22 run detox test --configuration android.pixel5.debug --testNamePattern="@smoke" --headless --record-videos none
+            corepack yarn@1.22.22 run detox test --configuration android.ci.debug --testNamePattern="@smoke" --headless --record-videos none
 
       - name: Upload test report and artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-pixel5-smoke
+          name: android-${{ matrix.avd_name }}-smoke
           path: |
             detox-report.html
             artifacts/
@@ -93,14 +110,26 @@ jobs:
           retention-days: 7
 
   ios:
-    name: iOS - iPhone 16 Pro
+    name: iOS - ${{ matrix.device }}
     if: ${{ inputs.platform == 'ios' || inputs.platform == 'both' }}
     runs-on: macos-15
     timeout-minutes: 60
 
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone 16 Pro
+            os: 'iOS 18.5'
+            artifact_name: iphone16pro
+
+          - device: iPhone 16
+            os: 'iOS 18.5'
+            artifact_name: iphone16
+
     env:
-      DETOX_DEVICE_TYPE: 'iPhone 16 Pro'
-      DETOX_DEVICE_OS: 'iOS 18.5'
+      DETOX_DEVICE_TYPE: ${{ matrix.device }}
+      DETOX_DEVICE_OS: ${{ matrix.os }}
 
     steps:
       - name: Checkout repository
@@ -158,7 +187,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-iphone16pro-smoke
+          name: ios-${{ matrix.artifact_name }}-smoke
           path: |
             detox-report.html
             artifacts/
