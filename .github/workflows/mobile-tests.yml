@@ -32,10 +32,10 @@ jobs:
             profile: pixel_5
             avd_name: Pixel_5_API_33
 
-          - device: Pixel 8
+          - device: Pixel 7 Pro
             api_level: 34
-            profile: pixel_8
-            avd_name: Pixel_8_API_34
+            profile: pixel_7_pro
+            avd_name: Pixel_7_Pro_API_34
 
     env:
       DETOX_AVD_NAME: ${{ matrix.avd_name }}
@@ -93,8 +93,8 @@ jobs:
           emulator-options: -no-window -no-snapshot-save -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: |
             nohup corepack yarn@1.22.22 run start --host 127.0.0.1 > metro.log 2>&1 &
-            for i in {1..60}; do curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running' && break; sleep 2; done
-            curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running'
+            for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8081/status 2>/dev/null | grep -q 'packager-status:running' && break; sleep 2; done
+            curl -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running' || { cat metro.log; exit 1; }
             adb reverse tcp:8081 tcp:8081
             corepack yarn@1.22.22 run detox test --configuration android.ci.debug --testNamePattern="@smoke" --headless --record-videos none
 
