@@ -2,6 +2,16 @@
 name: Mobile Automation Tests
 
 on:
+  pull_request:
+    branches: [main]
+
+  push:
+    branches: [main]
+
+  schedule:
+    - cron: '17 3 * * *'
+      timezone: 'Europe/Sarajevo'
+
   workflow_dispatch:
     inputs:
       platform:
@@ -59,6 +69,8 @@ jobs:
     name: Prepare test configuration
     runs-on: ubuntu-24.04
     outputs:
+      platform: ${{ steps.config.outputs.platform }}
+      test_scope: ${{ steps.config.outputs.test_scope }}
       android_matrix: ${{ steps.config.outputs.android_matrix }}
       ios_matrix: ${{ steps.config.outputs.ios_matrix }}
       test_args: ${{ steps.config.outputs.test_args }}
@@ -67,6 +79,7 @@ jobs:
       - name: Select devices and tests
         id: config
         env:
+          PLATFORM: ${{ inputs.platform }}
           COVERAGE: ${{ inputs.device_coverage }}
           TEST_SCOPE: ${{ inputs.test_scope }}
           TEST_SUITE: ${{ inputs.test_suite }}
@@ -75,6 +88,27 @@ jobs:
           python3 - <<'PYTHON'
           import json
           import os
+
+          event = os.environ["GITHUB_EVENT_NAME"]
+
+          if event == "workflow_dispatch":
+              platform = os.environ["PLATFORM"]
+              coverage = os.environ["COVERAGE"]
+              scope = os.environ["TEST_SCOPE"]
+          elif event == "pull_request":
+              platform, coverage, scope = "both", "primary", "smoke"
+          elif event == "push":
+              platform, coverage, scope = "both", "primary", "regression"
+          elif event == "schedule":
+              platform, coverage, scope = "both", "all", "regression"
+          else:
+              raise SystemExit("Unsupported workflow event.")
+
+          if platform not in ("android", "ios", "both"):
+              raise SystemExit("Invalid platform.")
+
+          if coverage not in ("primary", "all"):
+              raise SystemExit("Invalid device coverage.")
 
           android = [
               {"device": "Pixel 5", "api_level": 33,
@@ -90,11 +124,10 @@ jobs:
                "artifact_name": "iphone16"}
           ]
 
-          if os.environ["COVERAGE"] == "primary":
+          if coverage == "primary":
               android = android[:1]
               ios = ios[:1]
 
-          scope = os.environ["TEST_SCOPE"]
           suite = os.environ["TEST_SUITE"]
           args = []
 
@@ -116,10 +149,15 @@ jobs:
               raise SystemExit("Invalid test scope.")
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("platform=" + platform, file=out)
+              print("test_scope=" + scope, file=out)
               print("android_matrix=" + json.dumps({"include": android}), file=out)
               print("ios_matrix=" + json.dumps({"include": ios}), file=out)
               print("test_args=" + json.dumps(args), file=out)
 
+          print("Trigger:", event)
+          print("Platform:", platform)
+          print("Device coverage:", coverage)
           print("Test scope:", scope)
           print("Selected Detox arguments:", args)
           PYTHON
@@ -127,7 +165,7 @@ jobs:
   android:
     name: Android - ${{ matrix.device }}
     needs: prepare
-    if: ${{ inputs.platform == 'android' || inputs.platform == 'both' }}
+    if: ${{ needs.prepare.outputs.platform == 'android' || needs.prepare.outputs.platform == 'both' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -137,7 +175,7 @@ jobs:
 
     env:
       TEST_ARGS: ${{ needs.prepare.outputs.test_args }}
-      TEST_SCOPE: ${{ inputs.test_scope }}
+      TEST_SCOPE: ${{ needs.prepare.outputs.test_scope }}
       DETOX_AVD_NAME: ${{ matrix.avd_name }}
 
     steps:
@@ -216,7 +254,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-${{ matrix.avd_name }}-${{ inputs.test_scope }}
+          name: android-${{ matrix.avd_name }}-${{ needs.prepare.outputs.test_scope }}
           path: |
             detox-report.html
             detox-results.json
@@ -227,7 +265,7 @@ jobs:
   ios:
     name: iOS - ${{ matrix.device }}
     needs: prepare
-    if: ${{ inputs.platform == 'ios' || inputs.platform == 'both' }}
+    if: ${{ needs.prepare.outputs.platform == 'ios' || needs.prepare.outputs.platform == 'both' }}
     runs-on: macos-15
     timeout-minutes: 60
 
@@ -237,7 +275,7 @@ jobs:
 
     env:
       TEST_ARGS: ${{ needs.prepare.outputs.test_args }}
-      TEST_SCOPE: ${{ inputs.test_scope }}
+      TEST_SCOPE: ${{ needs.prepare.outputs.test_scope }}
       DETOX_DEVICE_TYPE: ${{ matrix.device }}
       DETOX_DEVICE_OS: ${{ matrix.os }}
 
@@ -311,7 +349,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-${{ matrix.artifact_name }}-${{ inputs.test_scope }}
+          name: ios-${{ matrix.artifact_name }}-${{ needs.prepare.outputs.test_scope }}
           path: |
             detox-report.html
             detox-results.json
